@@ -10,35 +10,45 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  linux-deb:
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Dépendances
-        run: |
+      - run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
-      - name: Test rapide (CLI)
-        run: python main.py scan
-      - name: Exécutable Windows (demande les droits admin)
-        if: runner.os == 'Windows'
-        run: pyinstaller --noconsole --onefile --uac-admin --name SentinelPC main.py
-      - name: Exécutable Linux
-        if: runner.os == 'Linux'
-        run: pyinstaller --onefile --name SentinelPC main.py
+      - run: python main.py scan
+      - run: pyinstaller --onefile --name SentinelPC main.py
+      - run: bash packaging/build_deb.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: SentinelPC-${{ runner.os }}
-          path: dist/*
-      - name: Publier la release
-        if: startsWith(github.ref, 'refs/tags/v')
+          name: SentinelPC-Linux-deb
+          path: dist/*.deb
+      - if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: dist/*.deb
+
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - run: python main.py scan
+      - run: pyinstaller --noconsole --onefile --uac-admin --name SentinelPC main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SentinelPC-Windows
+          path: dist/*
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/SentinelPC.exe
