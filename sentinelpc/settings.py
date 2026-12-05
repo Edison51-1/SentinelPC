@@ -21,6 +21,12 @@ DEFAULTS = {
     "notifications": True,
     "allowed_ports": [],         # ports que l'utilisateur autorise
     "blocked_ports": [],         # "tcp/23" : règles posées par Sentinel PC
+    "auto_block_bruteforce": True,  # bloquer les IP qui tentent de forcer une connexion
+    "brute_threshold": 8,
+    "watch_new_ports": True,         # alerte si un nouveau port s'ouvre
+    "blocked_ips": [],
+    "known_devices": [],            # adresses MAC des appareils déjà vus sur le réseau
+    "watch_dirs": [],               # dossiers surveillés (intégrité)
     "last_scan": 0,
 }
 

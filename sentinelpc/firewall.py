@@ -1,4 +1,6 @@
 """Pare-feu : activation et blocage de ports entrants (réversible)."""
+import ipaddress
+
 from .utils import IS_WIN, has, is_admin, ps, run
 
 TAG = "SentinelPC"
@@ -100,4 +102,62 @@ def unblock_inbound(port, proto="tcp"):
     if b == "iptables":
         ok = _ipt(port, proto, False)
         return ok, "règle iptables retirée" if ok else "échec iptables"
+    return False, "aucun pare-feu géré"
+
+
+def _valid_ip(ip):
+    try:
+        a = ipaddress.ip_address(ip)
+        return not (a.is_loopback or a.is_unspecified or a.is_multicast)
+    except ValueError:
+        return False
+
+
+def _ipt_src(ip, add):
+    tool = "ip6tables" if ":" in ip else "iptables"
+    if not has(tool):
+        return False
+    rule = ["-s", ip, "-m", "comment", "--comment", TAG, "-j", "DROP"]
+    exists = run([tool, "-C", "INPUT", *rule])[0] == 0
+    if add and not exists:
+        return run([tool, "-I", "INPUT", *rule])[0] == 0
+    if not add and exists:
+        return run([tool, "-D", "INPUT", *rule])[0] == 0
+    return True
+
+
+def block_ip(ip):
+    if not _valid_ip(ip):
+        return False, "adresse IP invalide"
+    if not is_admin():
+        return NEED_ADMIN
+    b = _backend()
+    if b == "windows":
+        rc, out = run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={TAG}_ip_{ip}", "dir=in",
+                       "action=block", f"remoteip={ip}", "profile=any"])
+        return rc == 0, out.strip()
+    if b == "ufw":
+        rc, out = run(["ufw", "insert", "1", "deny", "from", ip])
+        return rc == 0, out.strip()
+    if b == "iptables":
+        ok = _ipt_src(ip, True)
+        return ok, "IP bloquée" if ok else "échec iptables"
+    return False, "aucun pare-feu géré"
+
+
+def unblock_ip(ip):
+    if not _valid_ip(ip):
+        return False, "adresse IP invalide"
+    if not is_admin():
+        return NEED_ADMIN
+    b = _backend()
+    if b == "windows":
+        rc, out = run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={TAG}_ip_{ip}"])
+        return rc == 0, out.strip()
+    if b == "ufw":
+        rc, out = run(["ufw", "delete", "deny", "from", ip])
+        return rc == 0, out.strip()
+    if b == "iptables":
+        ok = _ipt_src(ip, False)
+        return ok, "IP débloquée" if ok else "échec iptables"
     return False, "aucun pare-feu géré"

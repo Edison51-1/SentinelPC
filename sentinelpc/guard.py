@@ -2,7 +2,9 @@
 import threading
 import time
 
-from . import firewall, network, ports
+import ipaddress
+
+from . import firewall, intrusion, network, ports
 from .utils import is_admin
 
 
@@ -14,6 +16,9 @@ class ProtectionGuard:
         self.running = False
         self.last_activation = None
         self._thread = None
+        self._watch_thread = None
+        self._base_ports = None
+        self._alerted = set()
 
     def log(self, ok, msg):
         self.events.append((time.time(), ok, msg))
@@ -24,6 +29,8 @@ class ProtectionGuard:
         self.running = True
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
+        self._watch_thread = threading.Thread(target=self._watch_loop, daemon=True)
+        self._watch_thread.start()
 
     def stop(self):
         self.running = False
@@ -41,6 +48,50 @@ class ProtectionGuard:
                 if not self.running:
                     return
                 time.sleep(0.5)
+
+    def _watch_loop(self):
+        tick = 0
+        while self.running:
+            try:
+                if self.s.get("watch_new_ports") and tick % 30 == 0:
+                    self._watch_ports()
+                if tick % 90 == 45:
+                    self._watch_intrusion()
+            except Exception as e:  # noqa: BLE001
+                self.log(False, f"Surveillance : {e}")
+            tick += 1
+            time.sleep(1)
+
+    def _watch_ports(self):
+        rows = ports.scan_listening(self.s.allowed_ports(), self.s.blocked_set())
+        cur = {(r["proto"], r["port"]): r for r in rows if r["exposed"]}
+        if self._base_ports is None:
+            self._base_ports = set(cur)
+            return
+        for key in set(cur) - self._base_ports:
+            r = cur[key]
+            self.log(False, f"Nouveau port exposé : {key[0]}/{key[1]} ({r['process']})")
+            if r["risk"] == "high" and self.s.get("auto_close_ports") and is_admin():
+                ok, msg = ports.close_port(self.s, key[0], key[1])
+                self.log(ok, f"Port {key[0]}/{key[1]} {'bloqué' if ok else 'non bloqué : ' + msg}")
+        self._base_ports |= set(cur)
+
+    def _watch_intrusion(self):
+        res = intrusion.failed_logins(1)
+        thr = max(3, int(self.s.get("brute_threshold") or 8))
+        blocked = set(self.s.get("blocked_ips") or [])
+        for ip, n in res["by_ip"]:
+            if n < thr or ip in blocked:
+                continue
+            if self.s.get("auto_block_bruteforce") and is_admin():
+                ok, msg = firewall.block_ip(ip)
+                if ok:
+                    blocked.add(ip)
+                    self.s.set("blocked_ips", sorted(blocked))
+                self.log(ok, f"Brute force : {ip} ({n} échecs) {'bloquée' if ok else 'non bloquée : ' + msg}")
+            elif ip not in self._alerted:
+                self._alerted.add(ip)
+                self.log(False, f"Brute force probable depuis {ip} ({n} échecs en 1 h)")
 
     def activate(self):
         results = []

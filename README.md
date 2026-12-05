@@ -7,7 +7,7 @@ des connexions), coffre de mots de passe chiffré, nettoyage et optimisation. Wi
 ## Installation
 
 Windows : `pip install -r requirements.txt`
-Kali / Linux : `sudo apt install python3-pyside6.qtwidgets python3-psutil python3-cryptography smartmontools ufw`
+Kali / Linux : `sudo apt install python3-pyside6.qtwidgets python3-pyside6.qtsvg python3-psutil python3-cryptography smartmontools ufw`
 (ou un venv avec `--system-site-packages`).
 
 ## Lancement (en administrateur pour appliquer les protections)
@@ -15,6 +15,14 @@ Kali / Linux : `sudo apt install python3-pyside6.qtwidgets python3-psutil python
 - Windows : clic droit sur un terminal > Exécuter en tant qu'administrateur, puis `python main.py`
 - Linux : `sudo -E python3 main.py` (ou `pkexec`)
 - Sans droits admin : analyse en lecture seule.
+
+## Nouveautés 1.1
+- Nouvelle interface : jauge de santé, icônes, activité en direct, thème sombre ou clair.
+- Audit de sécurité (pare-feu, mises à jour, SSH, comptes, permissions, antivirus, chiffrement du disque, Wi-Fi, Secure Boot, Defender, UAC, RDP, SMBv1) avec corrections automatiques sûres et export de rapport HTML.
+- Détection des tentatives de connexion par force brute avec blocage automatique des IP (réversible).
+- Alerte quand un nouveau port s'ouvre sur le PC.
+- Appareils du réseau : repère les intrus sur votre Wi-Fi.
+- Intégrité des fichiers critiques : signale toute modification suspecte.
 
 ## Ligne de commande
 
@@ -25,6 +33,11 @@ Kali / Linux : `sudo apt install python3-pyside6.qtwidgets python3-psutil python
     python main.py protect             activer la protection maintenant (admin)
     python main.py clean [--yes]       nettoyer les temporaires
     python main.py startup             applications au démarrage
+    python main.py audit               audit de sécurité
+    python main.py intrusions          tentatives de connexion par force brute
+    python main.py lan                 appareils du réseau
+    python main.py integrity [--init]  intégrité des fichiers critiques
+    python main.py report [fichier]    rapport HTML
 
 ## Ce que fait (et ne fait pas) chaque protection
 
